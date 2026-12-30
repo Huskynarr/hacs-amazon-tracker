@@ -15,11 +15,35 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+
+      - name: Validate semantic release version
+        id: version
+        run: |
+          python - <<'PY'
+          import json, os, re, tomllib
+          from pathlib import Path
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          version = tag.removeprefix("v")
+          pattern = r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-(?:alpha|beta|rc)\.(?:0|[1-9][0-9]*))?"
+          if not re.fullmatch(pattern, tag):
+              raise SystemExit("Use vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-{alpha,beta,rc}.N")
+          manifest = json.loads(Path("custom_components/amazon_tracker/manifest.json").read_text())
+          project = tomllib.loads(Path("pyproject.toml").read_text())["project"]
+          for name, actual in (("manifest.json", manifest["version"]), ("pyproject.toml", project["version"])):
+              if actual != version:
+                  raise SystemExit(f"{name} version {actual!r} does not match tag {tag!r}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"VERSION={version}", file=out)
+              print(f"PRERELEASE={'true' if '-' in version else 'false'}", file=out)
+          PY
 
       - name: Install dependencies
         run: pip install -e ".[test]"
@@ -27,18 +51,19 @@ jobs:
       - name: Run tests
         run: python -m pytest tests/ -v
 
-      - name: Extract version from tag
-        id: version
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
       - name: Extract changelog section
         id: changelog
+        env:
+          VERSION: ${{ steps.version.outputs.VERSION }}
         run: |
-          VERSION="${{ steps.version.outputs.VERSION }}"
           SECTION=$(awk -v ver="[$VERSION]" '
             /^## \[/ { if (found) exit; if (index($0, ver)) { found=1; next } }
             found { print }
           ' CHANGELOG.md)
+          if [ -z "$SECTION" ]; then
+            echo "Missing changelog entry for $VERSION" >&2
+            exit 1
+          fi
           echo "body<<EOF" >> "$GITHUB_OUTPUT"
           echo "$SECTION" >> "$GITHUB_OUTPUT"
           echo "EOF" >> "$GITHUB_OUTPUT"
@@ -46,7 +71,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          name: ${{ github.ref_name }}
+          tag_name: ${{ github.ref_name }}
+          name: ${{ steps.version.outputs.VERSION }}
           body: ${{ steps.changelog.outputs.body }}
           draft: false
-          prerelease: false
+          prerelease: ${{ steps.version.outputs.PRERELEASE == 'true' }}
