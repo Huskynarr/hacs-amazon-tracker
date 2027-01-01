@@ -284,14 +284,14 @@ class TestBuildImapSearchQuery:
     def test_single_domain(self):
         """Test query with single domain."""
         query = build_imap_search_query(["amazon.de"], date(2025, 1, 1))
-        assert "order-update@amazon.de" in query
+        assert 'FROM "@amazon.de"' in query
         assert "SINCE" in query
 
     def test_multiple_domains(self):
         """Test query with multiple domains."""
         query = build_imap_search_query(["amazon.de", "amazon.com"], date(2025, 1, 1))
-        assert "order-update@amazon.de" in query
-        assert "order-update@amazon.com" in query
+        assert 'FROM "@amazon.de"' in query
+        assert 'FROM "@amazon.com"' in query
         assert "OR" in query
 
     def test_since_date_format(self):
@@ -303,3 +303,117 @@ class TestBuildImapSearchQuery:
         """Test that unknown domains are silently ignored."""
         query = build_imap_search_query(["amazon.invalid"], date(2025, 1, 1))
         assert "SINCE" in query
+
+
+class TestSenderWhitelist:
+    """Every non-marketing sender on a configured domain is accepted (local parts are localised)."""
+
+    def test_localised_notification_senders_accepted(self):
+        parser = AmazonEmailParser(["amazon.nl"])
+        assert parser._is_valid_sender("Amazon.nl <verzending-volgen@amazon.nl>")
+        assert parser._is_valid_sender("shipment-tracking@amazon.nl")
+        assert parser._is_valid_sender("order-update@amazon.nl")
+
+    def test_marketing_and_foreign_senders_rejected(self):
+        parser = AmazonEmailParser(["amazon.nl"])
+        assert not parser._is_valid_sender("store-news@amazon.nl")
+        assert not parser._is_valid_sender("marketing@amazon.nl")
+        assert not parser._is_valid_sender("order-update@amazon.de")
+        assert not parser._is_valid_sender("order-update@amazon.nl.evil.example")
+        assert not parser._is_valid_sender("nobody@example.com")
+
+    def test_language_follows_domain_not_local_part(self):
+        parser = AmazonEmailParser(["amazon.de", "amazon.nl"])
+        assert parser._get_language_for_sender("shipment-tracking@amazon.de") == "de"
+        assert parser._get_language_for_sender("Amazon <auto-confirm@amazon.nl>") == "nl"
+        assert parser._get_language_for_sender("nobody@example.com") == "en"
+
+
+class TestAmazonNlNotificationMail:
+    """Real amazon.nl 'out for delivery' mail (English account language), 2026-09."""
+
+    BODY = (
+        "Your Orders\n\n    Your package is out for delivery!\nOrdered\n\nDispatched\n\nOut for delivery\n\n"
+        "Delivered\n\nArriving today\n\nTomasz \u2013 AMSTERDAM, Noord-Holland\n\nOrder #\n408-9156604-2496332\n\n"
+        "Track package\nhttps://www.amazon.nl/progress-tracker/package?_encoding=UTF8&orderId=408-9156604-2496332"
+        "&packageIndex=0&shipmentId=TwFjwgvrw&vt=NOTIFICATIONS&ref_=p_btn_fed_track_package\n\n"
+        "* Just for Men Mustache and Beard Hair Color Dark Brown M45\n  Quantity: 5\n"
+    )
+
+    def _mail(self):
+        from email.message import EmailMessage
+
+        msg = EmailMessage()
+        msg["From"] = '"Amazon.nl" <verzending-volgen@amazon.nl>'
+        msg["To"] = "someone@example.com"
+        msg["Subject"] = "Out for delivery: 5 \u2018Just for Men Mustache and...\u2019"
+        msg["Date"] = "Mon, 14 Sep 2026 11:57:38 +0000"
+        msg.set_content(self.BODY)
+        msg.add_alternative("<html><body>" + self.BODY.replace("\n", "<br>") + "</body></html>", subtype="html")
+        return msg.as_bytes()
+
+    def test_parses_status_date_and_product(self):
+
+        result = AmazonEmailParser(["amazon.nl"]).parse_email(self._mail())
+        assert result is not None
+        assert result["order_number"] == "408-9156604-2496332"
+        assert result["status"] == "out_for_delivery"
+        assert result["estimated_delivery"] == "2026-09-14"  # "Arriving today" in a mail of 14 Sep
+        assert result["product_name"] == "Just for Men Mustache and Beard Hair Color Dark Brown M45"
+
+    def test_relative_tomorrow_and_weekday(self):
+        from datetime import date, timedelta
+
+        parser = AmazonEmailParser(["amazon.nl"])
+        assert parser._extract_delivery_date("Arriving tomorrow\n") == (date.today() + timedelta(days=1)).isoformat()
+        weekday = parser._extract_delivery_date("Delivery by Friday\n")
+        assert weekday is not None and date.fromisoformat(weekday) > date.today()
+
+
+class TestAmazonNlDispatchedLongProduct:
+    """Real amazon.nl 'Dispatched' mail (English account language), 2026-10-04.
+
+    Two misses on the live system: the UK-English subject word "Dispatched" was not a
+    shipped pattern (status stayed "ordered"), and the 166-character product line beat the
+    bullet pattern's 150-character cap, so the quoted phrase in the legal footer won.
+    """
+
+    PRODUCT = (
+        "LocknLock PP Classic Storage Box with Lid and Handles, 16 L, 361 x 274 x 212 mm, "
+        "100% Airtight, Semi-Transparent Storage Box, Storage Box with Lid for Household Items"
+    )
+    BODY = (
+        "Your Orders\n\n    Your package was dispatched!\nOrdered\n\nDispatched\n\nOut for delivery\n\n"
+        "Delivered\n\nArriving tomorrow\n\nTomasz – AMSTERDAM, Noord-Holland\n\nOrder #\n408-1138649-1135513\n\n"
+        "Track package\nhttps://www.amazon.nl/progress-tracker/package?orderId=408-1138649-1135513\n\n"
+        "* " + PRODUCT + "\n  Quantity: 1\n  32.32 EUR\n\nTotal\n32.32 EUR\n\n"
+        'Please direct your request to: * Amazon EU Sarl for products marked with "Verkauf und Versand '
+        'durch Amazon" ("Dispatched from and sold by Amazon"); or to * Amazon EU Sarl\n'
+    )
+
+    def _mail(self):
+        from email.message import EmailMessage
+
+        msg = EmailMessage()
+        msg["From"] = '"Amazon.nl" <verzending-volgen@amazon.nl>'
+        msg["To"] = "someone@example.com"
+        msg["Subject"] = "Dispatched: ‘LocknLock PP Classic...’"
+        msg["Date"] = "Sun, 04 Oct 2026 20:14:21 +0000"
+        msg.set_content(self.BODY)
+        return msg.as_bytes()
+
+    def test_dispatched_is_shipped(self):
+        result = AmazonEmailParser(["amazon.nl"]).parse_email(self._mail())
+        assert result is not None
+        assert result["status"] == "shipped"
+
+    def test_long_bulleted_product_wins_over_legal_quote(self):
+        result = AmazonEmailParser(["amazon.nl"]).parse_email(self._mail())
+        assert result["product_name"] == self.PRODUCT[:100]
+
+    def test_relative_date_counts_from_the_mail_not_from_today(self):
+        # "Arriving tomorrow" in a mail of Sun 4 Oct 2026 22:14 local means Mon 5 Oct. Resolved
+        # against today's date instead, every rescan pushed the ETA to "tomorrow" again and a
+        # parcel delivered on 5 Oct stayed on the card for two weeks (live, 2026-10-17).
+        result = AmazonEmailParser(["amazon.nl"]).parse_email(self._mail())
+        assert result["estimated_delivery"] == "2026-10-05"

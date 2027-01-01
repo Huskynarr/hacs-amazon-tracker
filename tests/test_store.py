@@ -108,6 +108,39 @@ class TestPackageStore:
         # Carrier should stay DHL (first known value)
         assert self.store.packages["111-1111111-1111111"]["carrier"] == "DHL"
 
+    def test_newer_mail_moves_estimated_delivery(self):
+        """A delay mail ("Now arriving Friday") must replace the earlier date."""
+        first = _make_package(order_number="222-2222222-2222222", last_updated="2026-10-04T20:14:21+00:00")
+        first["estimated_delivery"] = "2026-10-05"
+        self.store.merge_packages([first])
+        later = _make_package(order_number="222-2222222-2222222", last_updated="2026-10-05T09:00:00+00:00")
+        later["estimated_delivery"] = "2026-10-09"
+        changed = self.store.merge_packages([later])
+        assert "222-2222222-2222222" in changed
+        assert self.store.packages["222-2222222-2222222"]["estimated_delivery"] == "2026-10-09"
+
+    def test_older_mail_reread_does_not_move_date_or_timestamp(self):
+        """A rescan re-reads old mails after newer ones; they must not roll anything back."""
+        newer = _make_package(order_number="333-3333333-3333333", last_updated="2026-10-05T09:00:00+00:00")
+        newer["estimated_delivery"] = "2026-10-09"
+        self.store.merge_packages([newer])
+        older = _make_package(order_number="333-3333333-3333333", last_updated="2026-10-04T20:14:21+00:00")
+        older["estimated_delivery"] = "2026-10-05"
+        changed = self.store.merge_packages([older])
+        pkg = self.store.packages["333-3333333-3333333"]
+        assert pkg["estimated_delivery"] == "2026-10-09"
+        assert pkg["last_updated"] == "2026-10-05T09:00:00+00:00"
+        assert "333-3333333-3333333" not in changed
+
+    def test_newer_mail_without_date_keeps_known_date(self):
+        first = _make_package(order_number="444-4444444-4444444", last_updated="2026-10-04T20:14:21+00:00")
+        first["estimated_delivery"] = "2026-10-05"
+        self.store.merge_packages([first])
+        later = _make_package(order_number="444-4444444-4444444", last_updated="2026-10-05T19:19:31+00:00")
+        later["estimated_delivery"] = None
+        self.store.merge_packages([later])
+        assert self.store.packages["444-4444444-4444444"]["estimated_delivery"] == "2026-10-05"
+
     def test_skip_package_without_order_number(self):
         """Test that packages without order numbers are skipped."""
         pkg = _make_package()
@@ -191,3 +224,23 @@ class TestPackageStore:
         packages = [_make_package(order_number=f"{i:03d}-{i:07d}-{i:07d}") for i in range(1, 6)]
         self.store.merge_packages(packages)
         assert len(self.store.packages) == 5
+
+
+class TestAwareTimestamps:
+    """Mail dates are timezone-aware; the store must not mix them with naive now()."""
+
+    def _store(self):
+        with patch("custom_components.amazon_tracker.store.Store"):
+            return PackageStore(MagicMock(), "entry")
+
+    def test_aware_and_naive_timestamps_coexist(self):
+        store = self._store()
+        aware = _make_package(order_number="111-1111111-1111111", last_updated="2026-09-14T11:57:38+00:00")
+        naive = _make_package(order_number="222-2222222-2222222", last_updated=datetime.now().isoformat())
+        old = _make_package(order_number="333-3333333-3333333", last_updated="2020-01-01T00:00:00+02:00")
+        store.merge_packages([aware, naive, old])
+        # the date above is fixed; relative to a far-future "today" it would age out, so only
+        # assert the call works and the ancient one is filtered
+        active = store.get_active_packages(tracking_duration=36500)
+        assert set(active) == {"111-1111111-1111111", "222-2222222-2222222", "333-3333333-3333333"}
+        assert store.cleanup_old_packages(max_age_days=365) == 1
