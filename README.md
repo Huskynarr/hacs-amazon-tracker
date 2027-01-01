@@ -1,6 +1,5 @@
 # Amazon Package Tracker for Home Assistant
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/custom-components/hacs)
 [![maintainer](https://img.shields.io/badge/maintainer-%40Huskynarr-blue.svg)](https://github.com/Huskynarr)
 [![license](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![tests](https://img.shields.io/badge/tests-80%20passed-brightgreen.svg)](.github/workflows/hassfest.yml)
@@ -9,7 +8,8 @@
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ff69b4.svg)](https://github.com/sponsors/Huskynarr)
 
-[![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Huskynarr&repository=hacs-amazon-tracker&category=integration)
+[![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Huskynarr&repository=hacs-amazon-tracker&category=integration)
+[![Download integration ZIP](https://img.shields.io/badge/Download-Integration%20ZIP-blue)](https://github.com/Huskynarr/hacs-amazon-tracker/releases/latest/download/amazon_tracker.zip)
 
 Track Amazon packages by parsing order, shipping, and delivery notification emails via IMAP. No web scraping, no Amazon login — just your email inbox.
 
@@ -50,20 +50,19 @@ Supports **8 Amazon domains**: amazon.de, amazon.com, amazon.co.uk, amazon.fr, a
 
 ### Prerequisites
 
-- Home Assistant 2024.1.0 or later
+- Home Assistant 2025.6.0 or later
 - An email account with IMAP access that receives Amazon order notifications
-- HACS installed in Home Assistant
 
-### HACS Installation
+### Home Assistant Marketplace
 
-1. Install [HACS](https://hacs.xyz) if you haven't already
-2. Add this repository to HACS:
-   - Go to HACS > Integrations > "Custom Repositories"
-   - Repository: `https://github.com/Huskynarr/hacs-amazon-tracker`
-   - Category: Integration
-3. Search for "Amazon Package Tracker" in HACS
-4. Click **Install**
-5. Restart Home Assistant
+1. Open **Marketplace** in Home Assistant, then use **Open in Home Assistant Marketplace** above to add this custom repository as an integration.
+2. Open **Amazon Package Tracker**, choose **Download**, and restart Home Assistant.
+
+On Home Assistant versions before 2026.11, use [Open in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=Huskynarr&repository=hacs-amazon-tracker&category=integration) instead.
+
+### Manual installation
+
+Download `amazon_tracker.zip` from the [latest release](https://github.com/Huskynarr/hacs-amazon-tracker/releases/latest). Extract its contents into `/config/custom_components/amazon_tracker/` so that `manifest.json` is directly inside that folder, then restart Home Assistant.
 
 ### Configuration
 

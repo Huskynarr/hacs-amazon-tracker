@@ -26,7 +26,7 @@ What actually happened.
 
 ## Environment
 
-- **Integration version**: [e.g. 1.1.0 — check in HACS or the manifest]
+- **Integration version**: [e.g. 1.1.0 — check in the Marketplace or the manifest]
 - **Home Assistant version**: [e.g. 2024.6.1]
 - **Python version**: [e.g. 3.12]
 - **IMAP server**: [e.g. imap.gmail.com — do NOT share your email/password]

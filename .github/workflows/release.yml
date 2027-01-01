@@ -68,6 +68,9 @@ jobs:
           echo "$SECTION" >> "$GITHUB_OUTPUT"
           echo "EOF" >> "$GITHUB_OUTPUT"
 
+      - name: Build Marketplace package
+        run: python scripts/build_release.py dist
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -76,3 +79,5 @@ jobs:
           body: ${{ steps.changelog.outputs.body }}
           draft: false
           prerelease: ${{ steps.version.outputs.PRERELEASE == 'true' }}
+          files: dist/amazon_tracker.zip
+          fail_on_unmatched_files: true

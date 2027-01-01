@@ -46,7 +46,7 @@ All tests must pass before a pull request can be merged.
 |-----------|---------|
 | `custom_components/amazon_tracker/` | The integration itself |
 | `tests/` | pytest test suite |
-| `.github/workflows/` | CI pipelines (HACS validation, hassfest, tests) |
+| `.github/workflows/` | CI pipelines (Marketplace validation, hassfest, tests) |
 
 See `AGENTS.md` in the repo root and subdirectories for a detailed code map and conventions.
 
@@ -77,7 +77,7 @@ See `AGENTS.md` in the repo root and subdirectories for a detailed code map and 
 2. Update the `manifest.json` version in **both** locations (repo root and `custom_components/amazon_tracker/`) if you are releasing a new version.
 3. Keep both `manifest.json` files in sync — version, requirements, codeowners.
 4. Reference any related issues in your PR description (e.g., `Closes #123`).
-5. Wait for CI checks (HACS validation, hassfest, tests on Python 3.12 and 3.13) to pass.
+5. Wait for CI checks (Marketplace validation, hassfest, tests on Python 3.12 and 3.13) to pass.
 
 ## Reporting Issues
 

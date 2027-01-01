@@ -1,7 +1,7 @@
 [project]
 name = "hacs-amazon-tracker"
-version = "1.2.5"
-description = "HACS custom component for Home Assistant that tracks Amazon packages via IMAP email parsing"
+version = "1.2.6"
+description = "Home Assistant Marketplace integration that tracks Amazon packages via IMAP email parsing"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.12"
