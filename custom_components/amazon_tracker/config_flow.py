@@ -37,7 +37,7 @@ from .imap_client import ImapClient
 _LOGGER = logging.getLogger(__name__)
 
 
-class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # pyright: ignore[reportGeneralTypeIssues, reportCallIssue]
     """Handle a config flow for Amazon Package Tracker."""
 
     VERSION = 2

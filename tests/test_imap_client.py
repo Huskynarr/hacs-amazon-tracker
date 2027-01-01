@@ -1,8 +1,7 @@
 """Tests for IMAP client."""
 
-from unittest.mock import AsyncMock, MagicMock, patch
-
 import asyncio
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -199,6 +198,7 @@ class TestIdleAioimaplib2:
         idle_future.set_result(None)
         mock_imap = AsyncMock()
         mock_imap.idle_start = AsyncMock(return_value=idle_future)
+
         async def push():
             await asyncio.sleep(0.01)  # a real IDLE suspends; without this the loop never yields
             return [b"stop_wait_server_push"]
@@ -283,8 +283,9 @@ class TestFetchLiteralTypes:
 
     @pytest.mark.asyncio
     async def test_bytearray_literal_is_parsed(self):
-        client = ImapClient(server="imap.example.com", port=993, email_addr="u@example.com",
-                            password="x", domains=["amazon.de"])
+        client = ImapClient(
+            server="imap.example.com", port=993, email_addr="u@example.com", password="x", domains=["amazon.de"]
+        )
         raw = (
             b"From: order-update@amazon.de\r\nSubject: Versandt: Bestellung 123-4567890-1234567\r\n"
             b"Date: Mon, 10 Feb 2025 14:30:00 +0100\r\nContent-Type: text/plain\r\n\r\n"
@@ -293,10 +294,39 @@ class TestFetchLiteralTypes:
         mock_imap = AsyncMock()
         mock_imap.has_pending_idle = MagicMock(return_value=False)
         mock_imap.search = AsyncMock(return_value=_response("OK", [b"7"]))
-        mock_imap.fetch = AsyncMock(return_value=_response("OK", [b"7 FETCH (RFC822 {%d}" % len(raw), bytearray(raw), b")", b"FETCH completed"]))
+        mock_imap.fetch = AsyncMock(
+            return_value=_response("OK", [b"7 FETCH (RFC822 {%d}" % len(raw), bytearray(raw), b")", b"FETCH completed"])
+        )
         client._client = mock_imap
 
         packages = await client.fetch_existing_emails(since_days=1)
 
         assert len(packages) == 1
         assert packages[0]["order_number"] == "123-4567890-1234567"
+
+
+@pytest.mark.asyncio
+async def test_tls_context_loads_off_loop():
+    import ssl
+    import threading
+
+    from custom_components.amazon_tracker.imap_client import _open_client
+
+    loop_thread = threading.get_ident()
+    create_context = ssl.create_default_context
+    threads = []
+
+    def tracked_context():
+        threads.append(threading.get_ident())
+        return create_context()
+
+    with (
+        patch("ssl.create_default_context", side_effect=tracked_context),
+        patch("custom_components.amazon_tracker.imap_client.aioimaplib.IMAP4_SSL") as imap_ssl,
+    ):
+        await _open_client("imap.example.com", 993, True)
+
+    assert len(threads) == 1 and threads[0] != loop_thread
+    context = imap_ssl.call_args.kwargs["ssl_context"]
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.check_hostname

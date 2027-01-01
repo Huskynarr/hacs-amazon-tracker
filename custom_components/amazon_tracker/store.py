@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 import logging
 from typing import Any
 
@@ -32,7 +32,7 @@ def _parse_timestamp(value: Any, fallback: datetime) -> datetime:
         return fallback
     if parsed.tzinfo is None:
         parsed = parsed.astimezone()
-    return parsed.astimezone(timezone.utc)
+    return parsed.astimezone(UTC)
 
 
 class PackageStore:
@@ -99,11 +99,10 @@ class PackageStore:
 
                 # A mail is "newer" only by its own Date. Rescans re-read old mails after newer
                 # ones, so arrival order says nothing.
-                epoch = datetime.min.replace(tzinfo=timezone.utc)
+                epoch = datetime.min.replace(tzinfo=UTC)
                 newer = bool(pkg.get("last_updated")) and (
                     not existing.get("last_updated")
-                    or _parse_timestamp(pkg["last_updated"], epoch)
-                    > _parse_timestamp(existing["last_updated"], epoch)
+                    or _parse_timestamp(pkg["last_updated"], epoch) > _parse_timestamp(existing["last_updated"], epoch)
                 )
 
                 # Fill fields only if current value is missing (never overwrite existing)
@@ -149,7 +148,7 @@ class PackageStore:
             show_delivered: Whether to include delivered packages.
             delivered_duration: How long to show delivered packages (days).
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         result: dict[str, dict[str, Any]] = {}
 
         for order_number, pkg in self._packages.items():
@@ -175,7 +174,7 @@ class PackageStore:
 
         Returns number of removed packages.
         """
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         to_remove: list[str] = []
 
         for order_number, pkg in self._packages.items():

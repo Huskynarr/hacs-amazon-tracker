@@ -353,7 +353,6 @@ class TestAmazonNlNotificationMail:
         return msg.as_bytes()
 
     def test_parses_status_date_and_product(self):
-        from datetime import date
 
         result = AmazonEmailParser(["amazon.nl"]).parse_email(self._mail())
         assert result is not None

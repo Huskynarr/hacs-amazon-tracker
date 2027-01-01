@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Callable
 from datetime import date, timedelta
 import logging
+import ssl as ssl_module
 from typing import Any
 
 import aioimaplib
@@ -24,6 +25,14 @@ IDLE_STOP_TIMEOUT = 10  # seconds
 # Reconnect backoff
 INITIAL_BACKOFF = 30  # seconds
 MAX_BACKOFF = 600  # 10 minutes
+
+
+async def _open_client(server: str, port: int, use_ssl: bool) -> aioimaplib.IMAP4:
+    """Load system CA certificates off the event loop before opening IMAP over TLS."""
+    if use_ssl:
+        context = await asyncio.to_thread(ssl_module.create_default_context)
+        return aioimaplib.IMAP4_SSL(host=server, port=port, ssl_context=context)
+    return aioimaplib.IMAP4(host=server, port=port)
 
 
 class ImapClient:
@@ -79,16 +88,7 @@ class ImapClient:
     async def connect(self) -> None:
         """Connect to the IMAP server."""
         try:
-            if self._ssl:
-                self._client = aioimaplib.IMAP4_SSL(
-                    host=self._server,
-                    port=self._port,
-                )
-            else:
-                self._client = aioimaplib.IMAP4(
-                    host=self._server,
-                    port=self._port,
-                )
+            self._client = await _open_client(self._server, self._port, self._ssl)
 
             await self._client.wait_hello_from_server()
             response = await self._client.login(self._email, self._password)
@@ -168,7 +168,7 @@ class ImapClient:
                 try:
                     await asyncio.wait_for(self._command_lock.acquire(), 1.0)
                     return
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     continue
         except BaseException:
             self._pause_requested -= 1
@@ -330,10 +330,7 @@ class ImapClient:
         """Test IMAP connection for config flow validation."""
         client = None
         try:
-            if ssl:
-                client = aioimaplib.IMAP4_SSL(host=server, port=port)
-            else:
-                client = aioimaplib.IMAP4(host=server, port=port)
+            client = await _open_client(server, port, ssl)
 
             await client.wait_hello_from_server()
             response = await client.login(email_addr, password)
@@ -341,11 +338,7 @@ class ImapClient:
                 return False
 
             response = await client.select(folder)
-            if response.result != "OK":
-                return False
-
-            await client.logout()
-            return True
+            return response.result == "OK"
 
         except Exception as err:
             _LOGGER.debug("Connection test failed: %s", err)

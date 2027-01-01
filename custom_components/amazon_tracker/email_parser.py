@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 import email
 from email.message import EmailMessage
 import email.policy
+import email.utils
 from html.parser import HTMLParser
 import logging
 import re
@@ -67,20 +68,20 @@ def _get_email_body(msg: EmailMessage) -> str:
             if content_type == "text/plain":
                 charset = part.get_content_charset() or "utf-8"
                 payload = part.get_payload(decode=True)
-                if payload:
+                if isinstance(payload, bytes) and payload:
                     body = payload.decode(charset, errors="replace")
                     break
             elif content_type == "text/html":
                 charset = part.get_content_charset() or "utf-8"
                 payload = part.get_payload(decode=True)
-                if payload:
+                if isinstance(payload, bytes) and payload:
                     html = payload.decode(charset, errors="replace")
                     body = _html_to_text(html)
     else:
         content_type = msg.get_content_type()
         charset = msg.get_content_charset() or "utf-8"
         payload = msg.get_payload(decode=True)
-        if payload:
+        if isinstance(payload, bytes) and payload:
             text = payload.decode(charset, errors="replace")
             if content_type == "text/html":
                 body = _html_to_text(text)
