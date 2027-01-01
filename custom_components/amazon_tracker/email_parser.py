@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 import email
 from email.message import EmailMessage
 import email.policy
+import email.utils
 from html.parser import HTMLParser
 import logging
 import re
@@ -13,6 +14,7 @@ from typing import Any
 
 from .const import (
     AMAZON_DOMAINS,
+    AMAZON_SENDER_DENY_SUBSTRINGS,
     CARRIER_PATTERNS,
     EMAIL_SUBJECTS,
     ORDER_NUMBER_PATTERN,
@@ -66,20 +68,20 @@ def _get_email_body(msg: EmailMessage) -> str:
             if content_type == "text/plain":
                 charset = part.get_content_charset() or "utf-8"
                 payload = part.get_payload(decode=True)
-                if payload:
+                if isinstance(payload, bytes) and payload:
                     body = payload.decode(charset, errors="replace")
                     break
             elif content_type == "text/html":
                 charset = part.get_content_charset() or "utf-8"
                 payload = part.get_payload(decode=True)
-                if payload:
+                if isinstance(payload, bytes) and payload:
                     html = payload.decode(charset, errors="replace")
                     body = _html_to_text(html)
     else:
         content_type = msg.get_content_type()
         charset = msg.get_content_charset() or "utf-8"
         payload = msg.get_payload(decode=True)
-        if payload:
+        if isinstance(payload, bytes) and payload:
             text = payload.decode(charset, errors="replace")
             if content_type == "text/html":
                 body = _html_to_text(text)
@@ -94,30 +96,38 @@ class AmazonEmailParser:
 
     def __init__(self, domains: list[str]) -> None:
         """Initialize with list of Amazon domains to monitor."""
-        self._valid_senders: set[str] = set()
+        # domain part ("amazon.nl") -> language; every non-marketing sender on a configured
+        # domain is accepted, because Amazon localises the local part per marketplace
+        # (order-update@amazon.de, verzending-volgen@amazon.nl, ...)
         self._domain_languages: dict[str, str] = {}
 
         for domain_key in domains:
             domain_config = AMAZON_DOMAINS.get(domain_key)
             if domain_config:
-                sender = domain_config["sender"]
-                self._valid_senders.add(sender.lower())
-                self._domain_languages[sender.lower()] = domain_config["language"]
+                self._domain_languages[domain_key.lower()] = domain_config["language"]
+
+    @staticmethod
+    def _extract_addr(from_addr: str) -> str:
+        """Return the bare address from a "Name <email>" header value."""
+        match = re.search(r"<([^>]+)>", from_addr)
+        addr = match.group(1) if match else from_addr
+        return addr.lower().strip()
 
     def _is_valid_sender(self, from_addr: str) -> bool:
-        """Check if sender is a known Amazon order-update address."""
+        """Check if sender is an Amazon notification address on a configured domain."""
         if not from_addr:
             return False
-        # Extract email from "Name <email>" format
-        match = re.search(r"<([^>]+)>", from_addr)
-        addr = match.group(1) if match else from_addr
-        return addr.lower().strip() in self._valid_senders
+        addr = self._extract_addr(from_addr)
+        local, sep, domain = addr.rpartition("@")
+        if not sep or domain not in self._domain_languages:
+            return False
+        return not any(bad in local for bad in AMAZON_SENDER_DENY_SUBSTRINGS)
 
     def _get_language_for_sender(self, from_addr: str) -> str:
-        """Get language code for a sender address."""
-        match = re.search(r"<([^>]+)>", from_addr)
-        addr = match.group(1) if match else from_addr
-        return self._domain_languages.get(addr.lower().strip(), "en")
+        """Get language code for a sender address (by its domain)."""
+        addr = self._extract_addr(from_addr)
+        domain = addr.rsplit("@", 1)[-1]
+        return self._domain_languages.get(domain, "en")
 
     def _detect_status(self, subject: str) -> str:
         """Detect package status from email subject."""
@@ -164,8 +174,34 @@ class AmazonEmailParser:
 
         return None
 
-    def _extract_delivery_date(self, body: str) -> str | None:
-        """Extract estimated delivery date from email body."""
+    def _extract_delivery_date(self, body: str, reference: date | None = None) -> str | None:
+        """Extract estimated delivery date from email body.
+
+        ``reference`` is the day the mail was sent. Relative words ("tomorrow") and year-less
+        dates are resolved against it, never against the day of parsing: a rescan of an old
+        mail must give the same date as the first read did.
+        """
+        # Relative phrases first ("Arriving today", "Delivery tomorrow", "Arriving Monday") —
+        # the amazon.nl / amazon.com notification mails carry no absolute date at all.
+        today = reference or date.today()
+        relative = re.search(
+            r"(?:[Aa]rriving|[Dd]elivery|[Dd]elivered|[Ll]ieferung|[Zz]ustellung|[Bb]ezorging|[Kk]omt)\s+"
+            r"(?:by\s+|on\s+|am\s+|op\s+)?"
+            r"(today|tomorrow|heute|morgen|vandaag|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b",
+            body,
+            re.IGNORECASE,
+        )
+        if relative:
+            word = relative.group(1).lower()
+            if word in ("today", "heute", "vandaag"):
+                return today.isoformat()
+            if word in ("tomorrow", "morgen"):
+                return (today + timedelta(days=1)).isoformat()
+            weekdays = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+            if word in weekdays:
+                ahead = (weekdays.index(word) - today.weekday()) % 7 or 7
+                return (today + timedelta(days=ahead)).isoformat()
+
         # German date patterns
         date_patterns = [
             # "Zustellung am Montag, 15. Januar"
@@ -269,10 +305,10 @@ class AmazonEmailParser:
 
                     month_num = all_months.get(month_name)
                     if month_num:
-                        year = datetime.now().year
+                        year = today.year
                         delivery = date(year, month_num, day)
-                        # If date is in the past, assume next year
-                        if delivery < date.today():
+                        # If date is before the mail was sent, assume next year
+                        if delivery < today:
                             delivery = date(year + 1, month_num, day)
                         return delivery.isoformat()
             except (ValueError, KeyError):
@@ -287,11 +323,14 @@ class AmazonEmailParser:
             # Common Amazon email format
             r"(?:Artikel|Item|Article|Producto):\s*(.+?)(?:\n|$)",
             r"(?:Produktname|Product name|Nom du produit):\s*(.+?)(?:\n|$)",
+            # Bulleted item list ("* Just for Men ... M45" followed by "Quantity: 5"); titles run past
+            # 150 characters (a 166-char one fell through to the legal-footer quote)
+            r"^[ \t]*[\*•-][ \t]+([^\n*]{5,400}?)[ \t]*$",
             # Quoted product names
             r'"([^"]{5,100})"',
         ]
         for pattern in patterns:
-            match = re.search(pattern, body)
+            match = re.search(pattern, body, re.MULTILINE)
             if match:
                 name = match.group(1).strip()
                 if len(name) > 5:
@@ -330,16 +369,19 @@ class AmazonEmailParser:
         status = self._detect_status(subject)
         carrier = self._extract_carrier(body, language)
         tracking_number = self._extract_tracking_number(body, carrier)
-        delivery_date = self._extract_delivery_date(body)
         product_name = self._extract_product_name(body)
 
         # Get email date
         email_date = msg.get("Date", "")
+        mail_day = None
         try:
             parsed_date = email.utils.parsedate_to_datetime(email_date)
             email_date_str = parsed_date.isoformat()
+            # the recipient's calendar day (Amazon sends +0000; 23:30 UTC is already tomorrow here)
+            mail_day = parsed_date.astimezone().date() if parsed_date.tzinfo else parsed_date.date()
         except Exception:
             email_date_str = datetime.now().isoformat()
+        delivery_date = self._extract_delivery_date(body, mail_day)
 
         return {
             "order_number": order_number,
@@ -355,11 +397,9 @@ class AmazonEmailParser:
 
 def build_imap_search_query(domains: list[str], since_date: date) -> str:
     """Build an IMAP SEARCH query for Amazon notification emails."""
-    senders = []
-    for domain_key in domains:
-        domain_config = AMAZON_DOMAINS.get(domain_key)
-        if domain_config:
-            senders.append(domain_config["sender"])
+    # IMAP FROM is a substring match: "@amazon.nl" catches every notification address on
+    # the domain (order-update@, verzending-volgen@, ...); the parser filters marketing.
+    senders = [f"@{domain_key}" for domain_key in domains if AMAZON_DOMAINS.get(domain_key)]
 
     english_months = [
         "Jan",

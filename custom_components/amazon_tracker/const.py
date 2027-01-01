@@ -28,6 +28,20 @@ DEFAULT_SHOW_DELIVERED = True
 DEFAULT_DELIVERED_DURATION = 3  # days
 
 # Amazon Domains with email senders
+# Amazon's notification local parts are localised per marketplace (order-update@amazon.de,
+# verzending-volgen@amazon.nl, shipment-tracking@amazon.com, ...), so every sender on a
+# configured domain is accepted except marketing ones. A mail still needs an order number
+# and a recognised subject to become a package, and the store never moves a status backwards.
+AMAZON_SENDER_DENY_SUBSTRINGS = (
+    "news",
+    "marketing",
+    "promo",
+    "recommend",
+    "deals",
+    "rewards",
+    "survey",
+)
+
 AMAZON_DOMAINS = {
     "amazon.com": {
         "name": "Amazon.com (United States)",
@@ -113,6 +127,7 @@ EMAIL_SUBJECTS = {
     "shipped": [
         r"[Vv]ersandt",  # German
         r"[Ss]hipped",  # English
+        r"[Dd]ispatched",  # English (UK wording, amazon.nl/.co.uk)
         r"[Ee]xpédié",  # French
         r"[Ee]nviado",  # Spanish
         r"[Ss]pedito",  # Italian
