@@ -88,18 +88,19 @@ class ImapClient:
     async def connect(self) -> None:
         """Connect to the IMAP server."""
         try:
-            self._client = await _open_client(self._server, self._port, self._ssl)
+            client = await _open_client(self._server, self._port, self._ssl)
 
-            await self._client.wait_hello_from_server()
-            response = await self._client.login(self._email, self._password)
+            await client.wait_hello_from_server()
+            response = await client.login(self._email, self._password)
 
             if response.result != "OK":
                 raise ConnectionError(f"Login failed: {response.result}")
 
-            response = await self._client.select(self._folder)
+            response = await client.select(self._folder)
             if response.result != "OK":
                 raise ConnectionError(f"Failed to select folder {self._folder}")
 
+            self._client = client
             self._backoff = INITIAL_BACKOFF
             _LOGGER.info("Connected to IMAP server %s", self._server)
 
