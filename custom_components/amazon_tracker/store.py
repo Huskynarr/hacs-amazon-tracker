@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 import logging
 from typing import Any
 
@@ -16,6 +16,23 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _parse_timestamp(value: Any, fallback: datetime) -> datetime:
+    """Parse an ISO timestamp into an aware UTC datetime.
+
+    Mail dates come with a timezone, timestamps written by the parser's fallback
+    (``datetime.now().isoformat()``) do not; mixing them raised
+    ``TypeError: can't subtract offset-naive and offset-aware datetimes`` on every
+    setup once a real mail had been stored. Naive values are taken as local time.
+    """
+    try:
+        parsed = datetime.fromisoformat(value)
+    except (ValueError, TypeError):
+        return fallback
+    if parsed.tzinfo is None:
+        parsed = parsed.astimezone()
+    return parsed.astimezone(UTC)
 
 
 class PackageStore:
@@ -80,11 +97,18 @@ class PackageStore:
                         existing["status"] = new_status
                         updated = True
 
+                # A mail is "newer" only by its own Date. Rescans re-read old mails after newer
+                # ones, so arrival order says nothing.
+                epoch = datetime.min.replace(tzinfo=UTC)
+                newer = bool(pkg.get("last_updated")) and (
+                    not existing.get("last_updated")
+                    or _parse_timestamp(pkg["last_updated"], epoch) > _parse_timestamp(existing["last_updated"], epoch)
+                )
+
                 # Fill fields only if current value is missing (never overwrite existing)
                 for field in [
                     "carrier",
                     "tracking_number",
-                    "estimated_delivery",
                     "product_name",
                 ]:
                     new_val = pkg.get(field)
@@ -92,8 +116,16 @@ class PackageStore:
                         existing[field] = new_val
                         updated = True
 
-                # Always update last_updated
-                if pkg.get("last_updated"):
+                # The estimated delivery follows the newest mail that states one: Amazon moves
+                # it in later mails ("Now arriving Friday"). An older mail only fills a gap.
+                new_eta = pkg.get("estimated_delivery")
+                old_eta = existing.get("estimated_delivery")
+                if new_eta and (not old_eta or (newer and new_eta != old_eta)):
+                    existing["estimated_delivery"] = new_eta
+                    updated = True
+
+                # last_updated only moves forward; it is the reference for "newer" and for age
+                if newer:
                     existing["last_updated"] = pkg["last_updated"]
                     updated = True
 
@@ -116,17 +148,11 @@ class PackageStore:
             show_delivered: Whether to include delivered packages.
             delivered_duration: How long to show delivered packages (days).
         """
-        now = datetime.now()
+        now = datetime.now(UTC)
         result: dict[str, dict[str, Any]] = {}
 
         for order_number, pkg in self._packages.items():
-            last_updated_str = pkg.get("last_updated", "")
-            try:
-                last_updated = datetime.fromisoformat(last_updated_str)
-            except (ValueError, TypeError):
-                last_updated = now
-
-            age = now - last_updated
+            age = now - _parse_timestamp(pkg.get("last_updated", ""), now)
 
             # Skip packages older than tracking duration
             if age > timedelta(days=tracking_duration):
@@ -148,17 +174,11 @@ class PackageStore:
 
         Returns number of removed packages.
         """
-        now = datetime.now()
+        now = datetime.now(UTC)
         to_remove: list[str] = []
 
         for order_number, pkg in self._packages.items():
-            last_updated_str = pkg.get("last_updated", "")
-            try:
-                last_updated = datetime.fromisoformat(last_updated_str)
-            except (ValueError, TypeError):
-                last_updated = now
-
-            if now - last_updated > timedelta(days=max_age_days):
+            if now - _parse_timestamp(pkg.get("last_updated", ""), now) > timedelta(days=max_age_days):
                 to_remove.append(order_number)
 
         for order_number in to_remove:

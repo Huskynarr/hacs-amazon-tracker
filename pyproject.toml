@@ -1,6 +1,6 @@
 [project]
 name = "hacs-amazon-tracker"
-version = "1.2.0"
+version = "1.2.5"
 description = "HACS custom component for Home Assistant that tracks Amazon packages via IMAP email parsing"
 readme = "README.md"
 license = { text = "MIT" }
@@ -17,7 +17,7 @@ classifiers = [
     "Topic :: Home Automation",
 ]
 dependencies = [
-    "aioimaplib>=1.1.0",
+    "aioimaplib>=2.0.0",
     "voluptuous>=0.13.1",
 ]
 

@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.5] - 2027-01-01
+
+### Fixed
+- Load CA certificates outside the Home Assistant event loop during setup and reconnect. TLS certificate validation stays enabled.
+
+## [1.2.4] - 2026-10-17
+
+### Fixed
+- The estimated delivery date was filled once and never changed, so a later mail that moves it ("Now arriving Friday") was ignored. It now follows the newest mail (by the mail's own `Date`) that states a date; an older mail only fills a missing one.
+- `last_updated` was overwritten by whichever mail was merged last. A rescan re-reads old mails after newer ones, which rolled it back (and with it the package age) and marked every package as changed on every scan. It now only moves forward.
+
+## [1.2.3] - 2026-10-17
+
+### Fixed
+- Relative delivery words ("Arriving tomorrow", "Delivery Friday") and year-less dates were resolved against the day the mail was *parsed*, not the day it was *sent*. Every rescan of an old mail (start-up, reconnect, `scan_now`) moved its estimated delivery forward again, so a parcel delivered on 5 Oct showed as "arriving today" on 17 Oct. The mail's own `Date` header (as a local calendar day) is the reference now.
+
+## [1.2.2] - 2026-10-07
+
+### Fixed
+- UK-English subjects ("Dispatched: ...", used by amazon.nl and amazon.co.uk) were not recognised as shipped, so the package stayed "ordered".
+- Product names longer than 150 characters failed the bulleted-item pattern and the parser fell back to a quoted phrase from the legal footer ("Verkauf und Versand durch Amazon"). The cap is 400 characters now; the stored name is still cut at 100.
+
+## [1.2.1] - 2026-09-14
+
+### Fixed
+- **aioimaplib 2.x compatibility** (Home Assistant 2025.x/2026.x ship 2.0.1): the IDLE loop awaited the synchronous `idle_done()` and crashed with `'NoneType' object can't be awaited` on every server push, so new mails were never picked up; it now uses the future returned by `idle_start()` and calls `idle_done()` synchronously.
+- SEARCH/FETCH were issued while an IDLE was pending; the server does not answer until DONE, so `scan_now` and reconnect scans failed with an empty `CommandTimeout`. Commands now wake the IDLE loop (`stop_wait_server_push()` — `idle_done()` alone never wakes `wait_server_push()`), the loop sends DONE and stays out of IDLE until the command has finished; a lock serialises the connection.
+- **No mail was ever parsed on aioimaplib 2.x**: the RFC822 literal in a FETCH response is a `bytearray`, and the `isinstance(line, bytes)` filter skipped it. `bytearray` is accepted now.
+- Once a real mail was stored, every setup failed with `TypeError: can't subtract offset-naive and offset-aware datetimes` (mail dates carry a timezone, the store compared them with naive `datetime.now()`). Timestamps are normalised to aware UTC.
+- `services.yaml` added (`scan_now`, `remove_package`), which also removes the "Failed to load services.yaml" error at startup.
+- Config and options flows could not be rendered by Home Assistant's form serializer (`vol.All([vol.In(...)])`) → "Unknown error occurred" after the IMAP step. Both flows now use `cv.multi_select` and validate that at least one domain is selected.
+
+### Changed
+- Notification mails from every non-marketing sender on a configured domain are accepted — Amazon localises the local part per marketplace (`order-update@amazon.de`, `verzending-volgen@amazon.nl`, `shipment-tracking@amazon.com`, …) — and the IMAP search matches the domain; language is derived from the sender's domain.
+- Error logs use `%r` so exceptions without a message (e.g. `CommandTimeout`) are still identifiable.
+- Delivery date: relative phrases ("Arriving today/tomorrow/<weekday>", German/Dutch equivalents) are understood — the amazon.nl/.com notification mails carry no absolute date. Product name: bulleted item lines (`* <product>` / `Quantity:`) are recognised.
+- `requirements`: `aioimaplib>=2.0.0`.
+
 ## [1.2.0] - 2026-08-08
 
 ### Added
