@@ -8,7 +8,10 @@
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ff69b4.svg)](https://github.com/sponsors/Huskynarr)
 
-[![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Huskynarr&repository=hacs-amazon-tracker&category=integration)
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=Huskynarr&amp;repository=hacs-amazon-tracker&amp;category=integration"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" alt="Open in Home Assistant Marketplace"></a>
+</p>
+
 [![Download integration ZIP](https://img.shields.io/badge/Download-Integration%20ZIP-blue)](https://github.com/Huskynarr/hacs-amazon-tracker/releases/latest/download/amazon_tracker.zip)
 
 Track Amazon packages by parsing order, shipping, and delivery notification emails via IMAP. No web scraping, no Amazon login — just your email inbox.

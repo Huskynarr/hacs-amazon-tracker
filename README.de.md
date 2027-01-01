@@ -6,7 +6,10 @@
 [![HA](https://img.shields.io/badge/Home%20Assistant-2025.6%2B-41bdf5.svg)](https://www.home-assistant.io/)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ff69b4.svg)](https://github.com/sponsors/Huskynarr)
 
-[![Im Home Assistant Marketplace öffnen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Huskynarr&repository=hacs-amazon-tracker&category=integration)
+<p align="center">
+  <a href="https://my.home-assistant.io/redirect/marketplace_repository/?owner=Huskynarr&amp;repository=hacs-amazon-tracker&amp;category=integration"><img src="https://my.home-assistant.io/badges/marketplace_repository.svg" alt="Im Home Assistant Marketplace öffnen"></a>
+</p>
+
 [![Integration als ZIP herunterladen](https://img.shields.io/badge/Download-Integration%20ZIP-blue)](https://github.com/Huskynarr/hacs-amazon-tracker/releases/latest/download/amazon_tracker.zip)
 
 > **Englische Version:** [README.md](README.md)
