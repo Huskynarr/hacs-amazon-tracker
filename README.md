@@ -58,8 +58,8 @@ Supports **8 Amazon domains**: amazon.de, amazon.com, amazon.co.uk, amazon.fr, a
 
 ### Home Assistant Marketplace
 
-1. Open **Marketplace** in Home Assistant, then use **Open in Home Assistant Marketplace** above to add this custom repository as an integration.
-2. Open **Amazon Package Tracker**, choose **Download**, and restart Home Assistant.
+1. Open **Marketplace** in Home Assistant. If Amazon Package Tracker is not in the default catalog, connect GitHub and use **Open in Home Assistant Marketplace** above to add `Huskynarr/hacs-amazon-tracker` as a custom **Integration**.
+2. Open **Amazon Package Tracker**, choose **Download**, and restart Home Assistant. Continue with **Configuration** below.
 
 On Home Assistant versions before 2026.11, use [Open in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=Huskynarr&repository=hacs-amazon-tracker&category=integration) instead.
 
@@ -73,7 +73,7 @@ Download `amazon_tracker.zip` from the [latest release](https://github.com/Husky
 2. Search for "Amazon Package Tracker"
 3. **Step 1 — IMAP Connection**: Enter your IMAP server details (server, port, email, password, SSL, folder)
 4. **Step 2 — Amazon Settings**: Select the Amazon regions to monitor and tracking preferences
-5. Done! The integration will scan existing emails and start watching for new ones via IMAP IDLE
+5. Send or receive an Amazon order notification in the monitored mailbox and check that `sensor.amazon_pending_packages` appears under **Settings → Devices & services → Entities**. The first scan can also find existing messages in the configured folder.
 
 > **Important**: Do not add any configuration to your `configuration.yaml` file. This integration is configured through the UI only.
 
